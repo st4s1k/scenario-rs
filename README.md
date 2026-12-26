@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) or [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 <table>
-<tr><td>Publish</td><td><a href="https://github.com/st4s1k/scenario-rs/actions/workflows/scenario-rs.yml"><img src="https://github.com/st4s1k/scenario-rs/actions/workflows/scenario-rs.yml/badge.svg" alt="publish"></a></td></tr>
+<tr><td>CI</td><td><a href="https://github.com/st4s1k/scenario-rs/actions/workflows/ci.yml"><img src="https://github.com/st4s1k/scenario-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a></td></tr>
 <tr><td>Rust Coverage</td><td><a href="https://codecov.io/gh/st4s1k/scenario-rs"><img src="https://codecov.io/gh/st4s1k/scenario-rs/graph/badge.svg?flag=rust" alt="Rust Coverage"></a></td></tr>
 <tr><td>Angular Coverage</td><td><a href="https://codecov.io/gh/st4s1k/scenario-rs"><img src="https://codecov.io/gh/st4s1k/scenario-rs/graph/badge.svg?flag=angular" alt="Angular Coverage"></a></td></tr>
 </table>
