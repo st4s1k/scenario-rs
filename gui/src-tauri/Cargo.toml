@@ -9,8 +9,6 @@ license.workspace = true
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(tarpaulin_include)'] }
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
 [build-dependencies]
 tauri-build = { version = "2", features = ["config-toml"] }
 
@@ -20,7 +18,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 scenario-rs = { package = "scenario-rs-core", path = "../../core" }
 tauri-plugin-dialog = "2"
-tauri-plugin-shell = "2"
 chrono = "0.4.44"
 toml = "1.1.2"
 tracing = "0.1.44"

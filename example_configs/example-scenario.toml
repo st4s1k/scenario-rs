@@ -2,7 +2,7 @@
 
 [credentials]
 username = "my_username" # will be added to the variables
-password = "my_password" # if not provided, will use the ssh-agent
+password = "my_password" # optional: falls back to private_key, then ssh-agent
 #                        # [!] the password will not be added to the variables
 
 [server]
@@ -50,16 +50,9 @@ recovery_restore_start = ["restore_backup", "start_service"]
 label = "Local JAR Path"
 file_picker = true
 
-[variables.required.some_other_path]
-label = "Some Other Path"
-file_picker = true
-
-[variables.required.some_variable]
-label = "Some Variable"
-
 [variables.required.timestamp]
 label = "Timestamp"
-default = "{now:YYYY-MM-DDTHHMMSSZ}"
+default = "{now:YYYY-MM-DDTHHmmssZ}"
 read_only = true
 
 # Defined Variables
@@ -68,7 +61,7 @@ read_only = true
 service_name = "my_service"
 remote_service_script_path = "/usr/local/bin/{service_name}.sh"
 remote_deploy_path = "/usr/local/{service_name}/{service_name}.jar"
-backup_path = "/u01/backup/{service_name}/{service_name}-{timestamp}.jar"
+backup_path = "/var/backups/{service_name}/{service_name}-{timestamp}.jar"
 remote_base_path = "/home/{username}"
 
 # Tasks — categorized by type
@@ -89,7 +82,7 @@ description = "Creating backup of current deployment"
 error_message = "Failed to create backup of the current deployment"
 
 [tasks.remote_sudo.remove_current_deploy]
-command = "sudo rm {remote_deploy_path} -f"
+command = "sudo rm -f {remote_deploy_path}"
 description = "Removing current deployment"
 error_message = "Failed to remove the current deployment"
 

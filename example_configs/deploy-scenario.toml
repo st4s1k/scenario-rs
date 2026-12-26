@@ -2,7 +2,7 @@
 
 [credentials]
 username = "my_username_parent" # will be added to the variables
-password = "my_password_parent" # if not provided, will use the ssh-agent
+password = "my_password_parent" # optional: falls back to private_key, then ssh-agent
 #                               # [!] the password will not be added to the variables
 
 [server]
@@ -55,7 +55,7 @@ file_picker = true
 
 [variables.required.timestamp]
 label = "Timestamp"
-default = "{now:YYYY-MM-DDTHHMMSSZ}"
+default = "{now:YYYY-MM-DDTHHmmssZ}"
 read_only = true
 
 # Defined Variables

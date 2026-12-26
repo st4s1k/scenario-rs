@@ -2417,7 +2417,7 @@ mod tests {
 
     #[test]
     fn test_read_disk_config_errors_on_bad_toml() {
-        let (mut core, _dir) = test_core_loaded_from_file();
+        let (core, _dir) = test_core_loaded_from_file();
         std::fs::write(&core.config_path, "][not toml").unwrap();
         let err = core.read_disk_config().unwrap_err();
         assert!(err.contains("Failed to parse"));

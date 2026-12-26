@@ -13,3 +13,5 @@ edition = "2021"
 authors = ["st4s1k"]
 description = "Rust SSH automation tool"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/st4s1k/scenario-rs"
+readme = "README.md"

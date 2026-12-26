@@ -20,7 +20,6 @@
             "browser": "src/main.ts",
             "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
-            "assets": ["src/assets"],
             "styles": [
               "src/styles.scss",
               "node_modules/@vscode/codicons/dist/codicon.css"
@@ -71,7 +70,6 @@
             "polyfills": ["zone.js", "zone.js/testing", "src/test-setup.ts"],
             "tsConfig": "tsconfig.spec.json",
             "karmaConfig": "karma.conf.js",
-            "assets": ["src/assets"],
             "styles": ["src/styles.scss"],
             "codeCoverageExclude": [
               "src/test-setup.ts",

@@ -11,6 +11,4 @@ permissions = [
   "core:window:allow-close",
   "core:window:allow-start-dragging",
   "dialog:default",
-  "shell:default",
-  "shell:allow-open",
 ]

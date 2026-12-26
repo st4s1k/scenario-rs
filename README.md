@@ -1,127 +1,129 @@
 # scenario-rs
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) or [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![CI](https://github.com/st4s1k/scenario-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/st4s1k/scenario-rs/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE-MIT)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE-APACHE)
 
-<table>
-<tr><td>CI</td><td><a href="https://github.com/st4s1k/scenario-rs/actions/workflows/ci.yml"><img src="https://github.com/st4s1k/scenario-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a></td></tr>
-<tr><td>Rust Coverage</td><td><a href="https://codecov.io/gh/st4s1k/scenario-rs"><img src="https://codecov.io/gh/st4s1k/scenario-rs/graph/badge.svg?flag=rust" alt="Rust Coverage"></a></td></tr>
-<tr><td>Angular Coverage</td><td><a href="https://codecov.io/gh/st4s1k/scenario-rs"><img src="https://codecov.io/gh/st4s1k/scenario-rs/graph/badge.svg?flag=angular" alt="Angular Coverage"></a></td></tr>
-</table>
+> [!NOTE]
+> **Archived:** This repository is no longer actively maintained. It is kept read-only as a reference implementation of a Rust workspace paired with Tauri v2, Angular, and Ratatui.
 
-A powerful automation tool for executing remote commands and transferring files via SSH. It uses configuration files to define execution scenarios, making system administration and deployment tasks repeatable and reliable.
+A TOML-driven SSH runner for executing sequential remote commands and SFTP file uploads on a single host, with GUI (Tauri + Angular), TUI (Ratatui), and CLI frontends.
 
-## Features
+## Workspace Layout
 
-- **Scenario Configuration**: Define your tasks in TOML files with inheritance support
-- **Remote Command Execution**: Run commands on remote servers with sudo support
-- **File Transfer**: Copy files to remote servers via SFTP
-- **Variable Substitution**: Use variables in your commands and file paths, including `{env:VAR}` for environment variables
-- **Error Recovery**: Define fallback tasks to execute when operations fail
-- **Modifier System**: Path, string, and time modifiers (`{basename:var}`, `{now:YYYY-MM-DD}`, `{uuid}`, etc.)
-- **Progress Tracking**: Monitor execution progress with detailed feedback
-- **JSON Schema Validation**: Included schema file for TOML editor validation and autocompletion
-- **GUI, TUI & CLI Interfaces**: Choose between a graphical interface, terminal UI, or command-line tool
+| Path | Crate / Package | Description |
+|---|---|---|
+| `core/` | `scenario-rs-core` | TOML config loading & parent inheritance, variable resolution, `russh`/`russh-sftp` execution, JSON Schema generation |
+| `cli/` | `scenario-rs-cli` | Non-interactive command-line runner |
+| `tui/` | `scenario-rs-tui` | Interactive terminal UI (Ratatui + Crossterm) |
+| `gui/` | `scenario-rs-gui` | Desktop UI (Tauri v2 + Angular) |
 
-## Usage
+## Limitations & Security
 
-### Configuration Files
+Before running `scenario-rs` against any real host, note these design limitations:
 
-Scenario configurations are defined in TOML files:
+- **No SSH host-key verification:** The SSH client accepts any server host key without checking `known_hosts`. Do not use over untrusted networks.
+- **Avoid plaintext passwords in TOML:** `[credentials]` values are literal (placeholders such as `{env:...}` are not expanded there). Prefer `private_key` (unencrypted OpenSSH key) or Unix `ssh-agent` over committing `password` fields.
+- **No interactive `sudo` / PTY:** `[tasks.remote_sudo.*]` runs `command` verbatim over an SSH exec channel without allocating a PTY or prompting for a sudo password; privileged commands require `NOPASSWD` sudo or a privileged user.
+- **Single-host sequential execution:** Scenarios target one server and run steps sequentially without command timeouts, output streaming, or cancellation.
+- **Dynamic placeholders evaluate per task:** `{now}`, `{now:...}`, and `{uuid}` are re-evaluated each time a task resolves its command or path (not frozen once per run).
+- **CLI exit status & dry-run:** `scenario-rs-cli` does not expose `--dry-run` and exits with status `0` even when connection or step execution fails.
+
+## Configuration
+
+Scenarios are defined in TOML files with optional single-chain `parent` inheritance. Authentication priority in `[credentials]` is `password` > `private_key` > Unix `ssh-agent`.
 
 ```toml
-# Basic structure for a scenario configuration
+#:schema ./scenario-schema.json
+
 [credentials]
-username = "your-username" # will be added to the variables
-password = "your-password" # optional, will use SSH agent if not provided
+username = "deploy"                          # automatically exposed as {username}
+private_key = "/home/deploy/.ssh/id_ed25519" # optional; omit password & private_key to use ssh-agent
 
 [server]
-host = "your-server.example.com" # required
-port = 22 # optional, default is 22
+host = "app.example.com"           # required
+port = 22                          # optional, default is 22
 
-# Define the execution order of steps (order is preserved)
+# Steps run in declaration order; each step references either `task` or `sequence`
 [[steps]]
-name = "deploy_app"
-task = "deploy_app"
-
-[[steps]]
-name = "extract_app"
-task = "extract_app"
+name = "upload_archive"
+task = "upload_archive"
 
 [[steps]]
-name = "copy_config"
-task = "copy_config"
-on-fail = "rollback_steps"  # Reference to a sequence for error recovery
+name = "extract_release"
+task = "extract_release"
+on-fail = "rollback_steps"
 
-# Define reusable sequences of tasks
+[[steps]]
+name = "restart"
+sequence = "restart_and_verify"
+
+# Reusable ordered lists of task names (usable in `[[steps]]` or `on-fail`)
 [sequences]
-rollback_steps = ["rollback_deployment"]
+restart_and_verify = ["restart_service", "check_health"]
+rollback_steps = ["cleanup_release"]
 
-# Variables that must be provided by the user
+# User-supplied runtime variables
 [variables.required.app_archive]
 label = "Application Archive"
 file_picker = true
 
-[variables.required.deployment_env]
-label = "Environment"
-
-[variables.required.timestamp]
-label = "Deployment Time"
-default = "{now:YYYY-MM-DDTHHMMSSZ}"
+[variables.required.release_id]
+label = "Release Timestamp"
+default = "{now:YYYY-MM-DDTHHmmssZ}"
 read_only = true
 
-# Define variables to be used in commands and file paths
+# Static or derived variables
 [variables.defined]
-app_name = "myapp"
-app_version = "1.0.0"
+app_name = "billing-api"
+staging_dir = "/tmp/{app_name}-releases"
 remote_app_path = "/opt/{app_name}"
 
-# Define remote sudo tasks
-[tasks.remote_sudo.deploy_app]
-command = "mkdir -p {remote_app_path} && cp /tmp/{basename:app_archive} {remote_app_path}/"
-description = "Deploy application"
-error_message = "Failed to deploy application"
+# SFTP file upload tasks
+[tasks.sftp_copy.upload_archive]
+source = "{app_archive}"
+destination = "{staging_dir}/{basename:app_archive}"
+description = "Upload release archive"
+error_message = "Failed to upload release archive"
 
-[tasks.remote_sudo.extract_app]
-command = "tar -xzf {remote_app_path}/{basename:app_archive} -C {remote_app_path}"
-description = "Extract application archive"
-error_message = "Failed to extract application"
+# Remote SSH command tasks
+[tasks.remote_sudo.extract_release]
+command = "mkdir -p {remote_app_path} && tar -xzf {staging_dir}/{basename:app_archive} -C {remote_app_path}"
+description = "Extract release archive"
+error_message = "Failed to extract release archive"
 
-[tasks.remote_sudo.rollback_deployment]
-command = "rm -rf {remote_app_path}/*"
-description = "Rollback failed deployment"
-error_message = "Failed to rollback deployment"
+[tasks.remote_sudo.restart_service]
+command = "sudo systemctl restart {app_name}"
+description = "Restart service"
+error_message = "Failed to restart service"
 
-# Define SFTP copy tasks
-[tasks.sftp_copy.copy_config]
-source = "config/{deployment_env}.conf"
-destination = "{remote_app_path}/config.conf"
-description = "Copy configuration file"
-error_message = "Failed to copy configuration"
+[tasks.remote_sudo.check_health]
+command = "systemctl is-active {app_name}"
+description = "Verify service status"
+error_message = "Service health check failed"
+
+[tasks.remote_sudo.cleanup_release]
+command = "rm -f {staging_dir}/{basename:app_archive}"
+description = "Remove staged archive"
+error_message = "Failed to clean up staged archive"
 ```
 
 ### Required Variables
 
-Required variables are defined in `[variables.required.<name>]` sections with optional metadata:
+Required variables are declared under `[variables.required.<name>]`:
 
 | Field | Description | Default |
 |---|---|---|
 | `label` | User-facing label in TUI/GUI | variable name |
 | `default` | Default value (supports placeholders) | empty |
-| `read_only` | Prevent user editing in TUI/GUI | `false` |
-| `file_picker` | Show file picker button in TUI/GUI | `false` |
+| `read_only` | Hide/lock from editing in TUI/GUI | `false` |
+| `file_picker` | Enable file picker in TUI/GUI | `false` |
 
-### Placeholder Syntax
+### Placeholders & Modifiers
 
-Variables are referenced in commands and paths using `{variable_name}` placeholders.
+Variables are interpolated with `{variable_name}` syntax in defined variables, SFTP paths, and remote commands. Unresolved `{...}` patterns fail resolution.
 
-```toml
-[variables.defined]
-remote_backup_path = "/backup/{service_name}/{service_name}-{timestamp}.{env:USER}.jar"
-```
-
-#### 1. Path & File Modifiers
-
-These require a base variable that represents a file path.
+#### Path Modifiers
 
 | Modifier | Description | Example |
 |---|---|---|
@@ -129,64 +131,55 @@ These require a base variable that represents a file path.
 | `{stem:var}` | File name without extension | `/usr/src/app.jar` → `app` |
 | `{dir:var}` | Parent directory path | `/usr/src/app.jar` → `/usr/src` |
 | `{ext:var}` | File extension only | `/usr/src/app.jar` → `jar` |
-| `{abspath:var}` | Resolve to absolute path | `./config/app.yml` → `/home/user/projects/config/app.yml` |
+| `{abspath:var}` | Resolve to absolute path | `./config/app.yml` → `/home/deploy/projects/config/app.yml` |
 
-#### 2. System Context Modifiers
-
-The `env:` modifier requires a target; the others are zero-input and generate data on the fly.
+#### System Context Modifiers
 
 | Modifier | Description | Example |
 |---|---|---|
-| `{env:VAR_NAME}` | Host environment variable | `{env:USER}` → `stanislav` |
-| `{hostname}` | Machine network name | `stanislav-macbook-pro` |
+| `{env:VAR_NAME}` | Host environment variable | `{env:USER}` → `deploy` |
+| `{hostname}` | Machine network name | `build-host-01` |
 | `{os}` | Operating system family | `linux`, `macos`, or `windows` |
 
-#### 3. Time & Uniqueness Modifiers
+#### Time & Uniqueness Modifiers
 
-Modifier placeholders are evaluated per occurrence. If you want the same generated value reused across multiple places, assign it once in a required or defined variable and reference that variable instead.
+Time and UUID modifiers are evaluated dynamically on each placeholder resolution (each occurrence and each task resolution generates a fresh value).
 
 | Modifier | Description | Example |
 |---|---|---|
 | `{uuid}` | Random v4 UUID | `f47ac10b-58cc-4372-a567-0e02b2c3d479` |
-| `{now}` | Current date-time (ISO 8601) | `2026-04-11T14:53:34+02:00` |
+| `{now}` | Current local date-time (ISO 8601) | `2026-04-11T14:53:34+02:00` |
 | `{now:YYYY-MM-DD}` | Custom date format | `2026-04-11` |
 | `{now:HHmmss}` | Custom time format | `145334` |
-| `{now:epoch}` | UNIX epoch (seconds) | `1712836241` |
-| `{now:epoch_ms}` | UNIX epoch (milliseconds) | `1712836241000` |
+| `{now:epoch}` | UNIX epoch (seconds) | `1775912014` |
+| `{now:epoch_ms}` | UNIX epoch (milliseconds) | `1775912014000` |
 
-**Format tokens:** `YYYY` (year), `YY` (2-digit year), `MM` (month), `DD` (day), `HH` (24h hour), `hh` (12h hour), `mm` (minute), `ss` (second), `SSS` (milliseconds), `Z` (timezone offset).
+**Format tokens:** `YYYY` (4-digit year), `YY` (2-digit year), `MM` (month), `DD` (day), `HH` (24h hour), `hh` (12h hour), `mm` (minute), `ss` (second), `SSS` (milliseconds), `Z` (timezone offset).
 
-#### 4. String Manipulation Modifiers
-
-These require a base variable and alter its text casing or encoding.
+#### String Modifiers
 
 | Modifier | Description | Example |
 |---|---|---|
 | `{uppercase:var}` | Convert to uppercase | `my_service` → `MY_SERVICE` |
 | `{lowercase:var}` | Convert to lowercase | `My_Service` → `my_service` |
 | `{base64:var}` | Base64 encode | `my_secret_token` → `bXlfc2VjcmV0X3Rva2Vu` |
-| `{trim:var}` | Remove leading/trailing whitespace | `  my_app  ` → `my_app` |
+| `{trim:var}` | Trim leading/trailing whitespace | `  my_app  ` → `my_app` |
 
 ### Inheritance
 
-You can split your configuration across multiple files and use inheritance:
+Child configs can inherit and override fields from a parent TOML file via `parent`:
 
-#### Parent file (base.toml)
 ```toml
+# base.toml
 [credentials]
-username = "default-user"
+username = "deploy"
 
 [server]
-host = "default-host"
+host = "staging.example.com"
 port = 22
 
-[variables.required.timestamp]
-label = "Deployment Time"
-default = "{now:YYYY-MM-DD}"
-read_only = true
-
-[variables.defined]
-app_name = "default-app"
+[variables.required.app_name]
+label = "Application Name"
 
 [[steps]]
 name = "deploy"
@@ -196,219 +189,134 @@ task = "deploy"
 command = "echo deploying {app_name}"
 ```
 
-#### Child file (specific.toml)
 ```toml
-parent = "base.toml"  # Will inherit and override from parent
+# service-one.toml
+parent = "./base.toml"
 
-[credentials]
-username = "specific-user"
+[server]
+host = "prod.example.com"
 
-[variables.required.env_name]
-label = "Environment Name"
-
+# Defining a variable in [variables.defined] satisfies and removes it from [variables.required]
 [variables.defined]
-app_version = "1.0.0"  # Adds new variable while keeping app_name from parent
+app_name = "service-one"
 ```
 
 ### JSON Schema Validation
 
-A JSON Schema file (`scenario-schema.json`) is included at the repository root, generated from the Rust config types. Add a `#:schema` directive as the first line of your TOML files to enable editor validation and autocompletion (supported by [Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml) and [taplo](https://taplo.tamasfe.dev/)):
+`scenario-schema.json` at the repository root is generated from the Rust config types. Add a `#:schema` directive on the first line of your TOML file for editor validation and completion (e.g., [Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml) or [taplo](https://taplo.tamasfe.dev/)):
 
 ```toml
-#:schema ../scenario-schema.json
-
-[credentials]
-username = "my-user"
-# ...
+#:schema ./scenario-schema.json
 ```
 
-Regenerate the schema after config type changes with:
+Regenerate it after changing config structs:
 
-```
+```sh
 just schema > scenario-schema.json
 ```
 
-## GUI
+## Interfaces
 
-The GUI provides a modern Tauri-based interface for managing and executing scenarios:
+### GUI
 
-### Features
+Tauri v2 + Angular desktop frontend (`gui/`):
 
-- **Configuration Management**: Load, validate, and execute scenario configurations
-- **Variable Management**: Set and update required variables with type-specific controls
-- **Real-time Execution**: Monitor scenario execution with step-by-step progress
-- **State Persistence**: Save and restore application state between sessions
-- **Task & Step Visualization**: Visual representation of scenario tasks and steps
-- **Detailed Logging**: View detailed execution logs with filtering options
-- **Variable Resolution**: See how variables are resolved during execution
+- **Config Loader & Persistence:** Select TOML scenarios and save/clear last-used config path and required values (`scenario-app-state.json`).
+- **Required Variable Form:** Editable fields with native file pickers for `file_picker = true` variables.
+- **Dry Run Toggle:** Simulated SSH/SFTP execution mode in the titlebar.
+- **Execution Progress & Log:** Stepper showing running/completed/failed steps (including nested `on-fail` steps), SFTP transfer progress bars, and an execution log viewer with copy and clear actions.
+- **Sidebar Inspector & Editor:** Inspect steps, edit tasks and defined variables in-memory, and save or discard changes back to the leaf TOML file.
 
-### Interface Components
+### TUI
 
-- **Configuration Loader**: Open dialog for selecting TOML configuration files
-- **Variable Editor**: Type-appropriate input fields for required variables
-- **Execution Panel**: Control execution and view real-time progress
-- **Log Viewer**: Structured view of execution events and messages
-- **Task Explorer**: Hierarchical view of tasks and their relationships
-- **Variables Inspector**: View all defined and resolved variables
+Interactive terminal interface (`tui/`):
 
-## TUI
-
-The TUI provides an interactive terminal interface for selecting configs, filling in variables, and monitoring execution — no desktop environment required.
-
-```
+```sh
 scenario-rs-tui [--config-path <path-to-config.toml>]
 ```
 
-### Features
-
-- **File Browser**: Browse and select TOML configuration files interactively
-- **Variable Form**: Fill in required variables with type-aware input (includes file picker for Path variables)
-- **Live Execution View**: Monitor step-by-step progress with output and error details
-- **Keyboard-Driven**: Fully navigable with keyboard shortcuts
-
-### Keyboard Shortcuts
-
 | Screen | Key | Action |
 |---|---|---|
-| File Browser | `↑/↓` | Navigate entries |
-| File Browser | `Enter` | Open directory / confirm file |
-| File Browser | `Backspace` | Go to parent directory |
-| File Browser | `Esc` | Cancel |
-| Variables | `Tab/↑/↓` | Navigate fields |
-| Variables | `Ctrl+B` | Open file picker (Path fields) |
+| File Browser | `↑/↓` or `k/j` | Navigate entries |
+| File Browser | `Enter` / `→` | Open directory or select file |
+| File Browser | `Backspace` / `←` | Go to parent directory |
+| File Browser | `Esc` | Cancel / quit |
+| Variables | `Tab` / `Shift+Tab` / `↑/↓` | Navigate fields |
+| Variables | `Ctrl+B` | Open file picker (`file_picker = true` fields) |
 | Variables | `Ctrl+D` | Toggle dry run |
 | Variables | `Enter` | Start execution |
-| Variables | `Esc` | Quit |
-| Executing | `↑/↓` | Select step |
-| Executing | `PgUp/PgDn` | Scroll output |
-| Done | `q/Esc` | Quit |
+| Variables | `Esc` / `Ctrl+Q` | Quit |
+| Executing | `↑/↓` or `k/j` | Select step |
+| Executing | `PgUp` / `PgDn` | Scroll step output |
+| Executing | `q` / `Esc` | Quit |
+| Done | `↑/↓` or `k/j`, `PgUp` / `PgDn` | Inspect steps and output |
 | Done | `r` | Re-run same scenario |
-| Done | `n` | Pick new scenario |
+| Done | `n` | Pick a new scenario |
+| Done | `q` / `Esc` | Quit |
 
-## CLI
+### CLI
 
-For automation scripts or CI/CD pipelines, use the command-line interface:
+Non-interactive command-line runner (`cli/`):
 
-```
-scenario-rs-cli --config-path <path-to-config.toml> [options]
-```
-
-### Command Line Arguments:
-
-```
+```text
 Usage: scenario-rs-cli [OPTIONS] --config-path <TOML_FILE>
 
 Options:
-  -c, --config-path <TOML_FILE>                Path to the TOML file containing the scenario configuration
-  -l, --log-level <LOG_LEVEL>                  Log level for the application [default: INFO]
-  -r, --required-variables <REQUIRED_VARIABLES>  Required variables in the format KEY=VALUE
-  -h, --help                                   Print help
-  -V, --version                                Print version
+  -c, --config-path <TOML_FILE>                    Path to the TOML file containing the scenario configuration
+  -l, --log-level <LOG_LEVEL>                      Log level for the application [default: INFO]
+  -r, --required-variables <REQUIRED_VARIABLES>    Required variables in the format KEY=VALUE
+  -h, --help                                       Print help
+  -V, --version                                    Print version
 ```
 
-#### Examples
+Examples matching the configs in `example_configs/`:
 
-Basic execution:
-```
-scenario-rs-cli -c ./example_configs/example-scenario.toml
-```
+```sh
+# Standalone example
+scenario-rs-cli -c ./example_configs/example-scenario.toml \
+  -r local_jar_path=./target/app.jar
 
-With required variables:
-```
-scenario-rs-cli -c ./example_configs/deploy-scenario.toml -r app_version=1.2.3 -r env=production
-```
+# Parent deploy config (requires service_name and local_jar_path)
+scenario-rs-cli -c ./example_configs/deploy-scenario.toml \
+  -r service_name=billing-api \
+  -r local_jar_path=./target/billing-api.jar
 
-With custom log level:
-```
-scenario-rs-cli -c ./example_configs/example-scenario.toml -l debug
-```
-
-## GUI Demo
-
-[Watch GUI demo video](demo/demo_video.mp4)
-
-## Screenshots
-
-![screenshot](demo/screenshot_0.png)
-
-<details>
-  <summary><b>❗click here to view more screenshots❗</b></summary>
-
-  <h2>Variables</h2>
-
-  ![screenshot](demo/screenshot_1.png)
-
-  <h2>Tasks</h2>
-
-  ![screenshot](demo/screenshot_2.png)
-
-  <h2>Steps</h2>
-
-  ![screenshot](demo/screenshot_3.png)
-
-  <h2>Execution progress</h2>
-
-  ![screenshot](demo/screenshot_4.png)
-
-  ![screenshot](demo/screenshot_5.png)
-
-</details>
-
-## Build with just
-
-All build tasks can be run from the project root using [just](https://github.com/casey/just).
-
-### Setup
-
-```
-cargo install just
+# Inherited service config (service_name is defined in the child file) with debug logs
+scenario-rs-cli -c ./example_configs/deploy-service-one.toml \
+  -r local_jar_path=./target/service-one.jar \
+  -l debug
 ```
 
-### Available Recipes
+## Building & Testing
 
-Run `just` to list all available recipes.
+Prerequisites: Rust stable toolchain, Node.js LTS (for `gui/`), and [just](https://github.com/casey/just) (optional task runner). On Linux, Tauri builds require `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, and `patchelf`.
 
-#### Run
+Run standard tests on any OS:
+
+```sh
+cargo test --workspace --locked
+cd gui && npm ci && npx ng test --watch=false --browsers=ChromeHeadless
+```
+
+### `just` Recipes
 
 | Command | Description |
 |---|---|
-| `just cli` | Run CLI in development mode |
-| `just tui` | Run TUI in development mode |
+| `just cli [args]` | Run CLI in development mode |
+| `just tui [args]` | Run TUI in development mode |
 | `just gui` | Run GUI in development mode |
-
-#### Build
-
-| Command | Description |
-|---|---|
 | `just check` | Run `cargo check` on the workspace |
-| `just build` | Build the workspace (debug) |
-| `just build-release` | Build the workspace (release) |
+| `just build` / `just build-release` | Build Rust workspace (debug / release) |
 | `just tui-build` | Build TUI (release) |
-| `just tauri-build-debug` | Build GUI (debug) |
-| `just tauri-build` | Build GUI (release) |
-| `just build-all` | Build everything (Rust + GUI debug) |
-| `just build-all-release` | Build everything (Rust + GUI release) |
-
-#### Test
-
-| Command | Description |
-|---|---|
-| `just test` | Run Rust tests with coverage (requires [cargo-tarpaulin](https://github.com/xd009642/tarpaulin)) |
+| `just tauri-build-debug` / `just tauri-build` | Build Tauri GUI bundle (debug / release) |
+| `just build-all` / `just build-all-release` | Build Rust workspace + GUI bundle |
+| `just test` | Run Rust coverage via [cargo-tarpaulin](https://github.com/xd009642/tarpaulin) (Linux) |
 | `just ng-test` | Run Angular unit tests with coverage |
-| `just test-all` | Run all tests with coverage (Rust + Angular) |
-| `just verify` | Full verification: check + all tests + Angular build |
+| `just test-scenarios [args]` | Run Docker-backed SSH integration scenarios (`example_configs/test-scenarios/`) |
+| `just test-all` / `just verify` | Run coverage tests / full verification |
+| `just schema` | Print generated JSON Schema to stdout |
+| `just version` / `just bump-version x.y.z` | Show or bump workspace version |
 
-#### Frontend
+## License
 
-| Command | Description |
-|---|---|
-| `just npm-install` | Install frontend dependencies |
-| `just ng-build` | Build Angular frontend |
-
-#### General
-
-| Command | Description |
-|---|---|
-| `just version` | Show current version |
-| `just bump-version x.y.z` | Set version across all packages |
-| `just schema` | Generate JSON Schema for scenario config |
+Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

@@ -4,7 +4,7 @@ parent = "./deploy-scenario.toml"
 
 [credentials]
 username = "my_username_service_two" # will be added to the variables
-password = "my_password_service_two" # if not provided, will use the ssh-agent
+password = "my_password_service_two" # optional: falls back to private_key, then ssh-agent
 #                                    # [!] the password will not be added to the variables
 
 [server]

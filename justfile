@@ -12,12 +12,14 @@ default:
 # Show current version
 [doc("Show current version")]
 version:
+    @mkdir -p target
     @rustc scripts/version.rs -o target/version --edition 2021
     @target/version
 
 # Set version across all packages
 [doc("Set version across all packages")]
 bump-version new_version:
+    @mkdir -p target
     @rustc scripts/bump-version.rs -o target/bump-version --edition 2021
     @target/bump-version {{new_version}}
 
