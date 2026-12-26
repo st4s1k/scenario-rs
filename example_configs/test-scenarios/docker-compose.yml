@@ -10,4 +10,4 @@ services:
       - USER_NAME=test_user
     volumes:
       - ./init-dirs.sh:/custom-cont-init.d/init-dirs.sh:ro
-      - ./key-auth/test_key.pub:/test_key.pub:ro
+      - ./key-auth:/key-auth

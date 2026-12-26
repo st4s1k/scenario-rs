@@ -31,7 +31,7 @@ docker restart test-ssh
 ```
 
 This starts an OpenSSH server on `localhost:2222`.
-The container automatically creates directories needed by SFTP scenarios and installs the test public key via `init-dirs.sh`.
+The container automatically creates directories needed by SFTP scenarios and generates/installs the ephemeral test SSH keypair via `init-dirs.sh`.
 
 ## Directory Structure
 
@@ -43,7 +43,7 @@ test-scenarios/
     *.toml                                            # 10 scenario configs
   key-auth/                                           # Scenarios using private key auth
     server.toml                                       # Parent: test_user + private key
-    test_key, test_key.pub                            # ED25519 keypair
+    test_key, test_key.pub                            # Generated dynamically by init-dirs.sh (gitignored)
     *.toml                                            # Scenario configs
   agent-auth/                                         # Scenarios using SSH agent auth
     server.toml                                       # Parent: test_user (no password/key)

@@ -9,11 +9,20 @@ chown test_user:test_user /home/test_user
 chown -R test_user:test_user /home/test_user/uploads /home/test_user/deploy
 chmod 777 /etc/myapp
 
-# Install public key for key-based auth testing.
+# Generate an ephemeral ED25519 keypair for key-based and agent-based auth
+# testing if not already present, and install its public key in authorized_keys.
 # LinuxServer's openssh-server uses /config as the user's home directory
 # for sshd, so authorized_keys must live at /config/.ssh/ for pubkey auth.
+KEY_PATH="/key-auth/test_key"
+if [ ! -f "$KEY_PATH" ]; then
+  rm -f "$KEY_PATH" "${KEY_PATH}.pub"
+  ssh-keygen -t ed25519 -N "" -C "test-scenario-key" -f "$KEY_PATH" -q
+  chown --reference=/key-auth/server.toml "$KEY_PATH" "${KEY_PATH}.pub" 2>/dev/null || true
+  chmod 600 "$KEY_PATH"
+fi
+
 mkdir -p /config/.ssh
-cp /test_key.pub /config/.ssh/authorized_keys
+ssh-keygen -y -f "$KEY_PATH" > /config/.ssh/authorized_keys
 chown -R test_user:test_user /config/.ssh
 chmod 700 /config/.ssh
 chmod 600 /config/.ssh/authorized_keys

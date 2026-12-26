@@ -10,3 +10,5 @@ tarpaulin-report.*
 **/*profraw
 /AGENTS.md
 /CLAUDE.md
+/example_configs/test-scenarios/key-auth/test_key
+/example_configs/test-scenarios/key-auth/test_key.pub
